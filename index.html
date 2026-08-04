@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Our Family</title>
+  <meta name="description" content="A private family website." />
+  <!-- Keep this site out of search engines (the data is encrypted anyway). -->
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌳</text></svg>" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+
+  <!-- =====================================================================
+       PUBLIC LANDING  (shown before unlock)
+       Everything here is PUBLIC. Only put things you're happy for anyone
+       to see. Comment out any section you don't want.
+       ===================================================================== -->
+  <div id="publicView" class="public">
+    <header class="public-header">
+      <div class="wrap">
+        <div class="brand">
+          <span class="crest">D</span>
+          <span>The Dietz Family</span>
+        </div>
+        <button class="btn btn-primary" id="openGate">Family Login</button>
+      </div>
+    </header>
+
+    <main class="hero">
+      <div class="wrap inner">
+        <div class="eyebrow">Est. 1928 · Cedar Falls, Iowa</div>
+        <h1>The Dietz Family</h1>
+        <div class="rule"></div>
+        <p class="lede">
+          A private home for our family's story — our tree, our photographs,
+          our gatherings, and the people who made us who we are.
+        </p>
+        <button class="btn btn-primary" id="openGate2">Enter the Family Area →</button>
+
+        <!-- Public teaser cards. Edit or delete freely. -->
+        <div class="highlights">
+          <div class="highlight">
+            <div class="h-ico">🌳</div>
+            <h3>Family Tree</h3>
+            <p>Four generations, from the farm in Iowa to coasts across the country.</p>
+          </div>
+          <div class="highlight">
+            <div class="h-ico">🖼️</div>
+            <h3>Photo Archive</h3>
+            <p>Decades of photographs, tagged and preserved for everyone to share.</p>
+          </div>
+          <div class="highlight">
+            <div class="h-ico">📅</div>
+            <h3>Gatherings</h3>
+            <p>Reunions, weddings, and anniversaries — past and upcoming.</p>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="public-footer">
+      <div class="wrap">
+        Made with love for the family · Private &amp; password-protected
+      </div>
+    </footer>
+  </div>
+
+  <!-- =====================================================================
+       UNLOCK GATE (modal)
+       ===================================================================== -->
+  <div id="gate" class="gate-backdrop hidden">
+    <div class="gate-card">
+      <span class="crest">H</span>
+      <h2>Family Area</h2>
+      <p>Enter the family password to view private information.</p>
+      <form id="gateForm" class="gate-form" autocomplete="off">
+        <input id="gatePassword" type="password" placeholder="Family password"
+               autocomplete="current-password" required autofocus />
+        <div id="gateError" class="gate-error" role="alert"></div>
+        <button type="submit" class="btn btn-primary">Unlock</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="gateCancel">Cancel</button>
+      </form>
+      <p class="muted" style="font-size:.78rem;margin-top:14px;margin-bottom:0">
+        Everything is decrypted in your browser. The password is never sent anywhere.
+      </p>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       INTERNAL APP  (shown after unlock)
+       ===================================================================== -->
+  <div id="app" class="app">
+    <header class="topbar">
+      <div class="wrap">
+        <div class="brand">
+          <span class="crest"><span class="js-crest-letter">H</span></span>
+          <span class="brand-name js-family-name">Our Family</span>
+        </div>
+        <nav class="nav" id="nav"></nav>
+        <div class="topbar-tools">
+          <div class="search-box">
+            <span class="s-ico">🔍</span>
+            <input id="searchInput" type="search" placeholder="Search people…" aria-label="Search people" />
+            <div id="searchResults" class="search-results hidden"></div>
+          </div>
+          <button class="icon-btn btn-ghost" id="themeToggle" title="Toggle light / dark">◐</button>
+          <button class="icon-btn btn-ghost" id="lockBtn" title="Lock &amp; sign out">🔒</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="wrap">
+      <div id="view" class="view"></div>
+    </div>
+  </div>
+
+  <!-- Slide-in person panel + lightbox live at the top level -->
+  <aside id="personPanel" class="person-panel"></aside>
+  <div id="lightbox" class="lightbox"></div>
+
+  <!-- =====================================================================
+       SCRIPTS
+       family-data.enc.js is produced by encrypt.py and holds the encrypted
+       data. It is safe to commit publicly.
+       ===================================================================== -->
+  <script src="family-data.enc.js"></script>
+  <script src="js/crypto.js"></script>
+  <script src="js/tree.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    // Small UI wiring that belongs to this page (opening/closing the gate, lock).
+    (function () {
+      const gate = document.getElementById("gate");
+      const showGate = () => { gate.classList.remove("hidden"); document.getElementById("gatePassword").focus(); };
+      const hideGate = () => gate.classList.add("hidden");
+      document.getElementById("openGate").addEventListener("click", showGate);
+      document.getElementById("openGate2").addEventListener("click", showGate);
+      document.getElementById("gateCancel").addEventListener("click", hideGate);
+      gate.addEventListener("click", (e) => { if (e.target === gate) hideGate(); });
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideGate(); });
+      document.getElementById("lockBtn").addEventListener("click", () => location.reload());
+    })();
+  </script>
+</body>
+</html>
