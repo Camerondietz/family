@@ -265,49 +265,56 @@
       zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.12 : 0.89);
     }, { passive: false });
 
-    // Pointer drag + pinch
+    // Pointer drag + pinch.
+    // Important: we do NOT capture the pointer on pointerdown, otherwise the
+    // browser dispatches the follow-up "click" to the stage instead of the
+    // node card, which would break selection on desktop. We only capture once
+    // a real drag (movement past a threshold) begins.
     const pointers = new Map();
-    let startTx, startTy, startDist, startScale, startMid;
+    let startTx, startTy, startDist, startScale;
     stage.addEventListener("pointerdown", (e) => {
-      stage.setPointerCapture(e.pointerId);
+      if (e.pointerType === "mouse" && e.button !== 0) return;
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       view.moved = false;
       if (pointers.size === 1) {
         startTx = view.tx; startTy = view.ty;
         view.dragStart = { x: e.clientX, y: e.clientY };
-        stage.classList.add("grabbing");
+        view.captured = false;
       } else if (pointers.size === 2) {
         const pts = [...pointers.values()];
-        startDist = dist(pts[0], pts[1]);
+        startDist = dist(pts[0], pts[1]) || 1;
         startScale = view.scale;
-        startMid = mid(pts[0], pts[1]);
+        pointers.forEach((_, id) => { try { stage.setPointerCapture(id); } catch (_) {} });
+        view.captured = true;
+        stage.classList.add("grabbing");
       }
     });
     stage.addEventListener("pointermove", (e) => {
       if (!pointers.has(e.pointerId)) return;
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pointers.size === 1 && view.dragStart) {
-        const dx = e.clientX - view.dragStart.x;
-        const dy = e.clientY - view.dragStart.y;
-        if (Math.abs(dx) + Math.abs(dy) > 4) view.moved = true;
-        view.tx = startTx + dx;
-        view.ty = startTy + dy;
-        apply();
-      } else if (pointers.size === 2) {
+      if (pointers.size >= 2) {
         const pts = [...pointers.values()];
-        const d = dist(pts[0], pts[1]);
         view.moved = true;
-        view.scale = clamp(startScale * (d / startDist), 0.2, 2.6);
+        view.scale = clamp(startScale * (dist(pts[0], pts[1]) / startDist), 0.2, 2.6);
         apply();
+        return;
       }
+      if (!view.dragStart) return;
+      const dx = e.clientX - view.dragStart.x;
+      const dy = e.clientY - view.dragStart.y;
+      if (!view.captured && Math.abs(dx) + Math.abs(dy) > 5) {
+        view.captured = true; view.moved = true;
+        try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+        stage.classList.add("grabbing");
+      }
+      if (view.captured) { view.tx = startTx + dx; view.ty = startTy + dy; apply(); }
     });
     function endPointer(e) {
       pointers.delete(e.pointerId);
-      if (pointers.size === 0) { view.dragStart = null; stage.classList.remove("grabbing"); }
+      if (pointers.size === 0) { view.dragStart = null; view.captured = false; stage.classList.remove("grabbing"); }
     }
     stage.addEventListener("pointerup", endPointer);
     stage.addEventListener("pointercancel", endPointer);
-    stage.addEventListener("click", () => { /* click on empty: keep selection */ });
 
     // Controls
     const controls = document.createElement("div");

@@ -3,11 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Our Family</title>
+  <title>The Dietz Family</title>
   <meta name="description" content="A private family website." />
   <!-- Keep this site out of search engines (the data is encrypted anyway). -->
   <meta name="robots" content="noindex, nofollow" />
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌳</text></svg>" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏛️</text></svg>" />
+  <!-- Display serif for the heritage feel. Falls back to Georgia if offline. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@400;500;600;700&display=swap" />
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
@@ -30,32 +34,26 @@
 
     <main class="hero">
       <div class="wrap inner">
-        <div class="eyebrow">Est. 1928 · Cedar Falls, Iowa</div>
+        <div class="eyebrow">Established 1928</div>
         <h1>The Dietz Family</h1>
-        <div class="rule"></div>
+        <div class="ornament" style="margin:18px auto"><span class="diamond"></span></div>
+        <!-- A humble intro to the family and its legacy. Edit freely. -->
         <p class="lede">
-          A private home for our family's story — our tree, our photographs,
-          our gatherings, and the people who made us who we are.
+          Three names, one family. For nearly a century the Dietz, Williams,
+          and Stugard families have grown side by side — quietly building lives
+          of faith, hard work, and devotion to one another. What began with a
+          single household has become a family spread across the country, still
+          gathered around the same values and the same table.
         </p>
-        <button class="btn btn-primary" id="openGate2">Enter the Family Area →</button>
-
-        <!-- Public teaser cards. Edit or delete freely. -->
-        <div class="highlights">
-          <div class="highlight">
-            <div class="h-ico">🌳</div>
-            <h3>Family Tree</h3>
-            <p>Four generations, from the farm in Iowa to coasts across the country.</p>
-          </div>
-          <div class="highlight">
-            <div class="h-ico">🖼️</div>
-            <h3>Photo Archive</h3>
-            <p>Decades of photographs, tagged and preserved for everyone to share.</p>
-          </div>
-          <div class="highlight">
-            <div class="h-ico">📅</div>
-            <h3>Gatherings</h3>
-            <p>Reunions, weddings, and anniversaries — past and upcoming.</p>
-          </div>
+        <p class="lede" style="margin-top:-.4em">
+          This is the private home of our shared story — kept with gratitude
+          for those who came before, and with hope for those still to come.
+        </p>
+        <div class="surnames">
+          <span>Dietz</span><span>Williams</span><span>Stugard</span>
+        </div>
+        <div class="cta-row">
+          <button class="btn btn-gold" id="openGate2">Enter the Family Area →</button>
         </div>
       </div>
     </main>
@@ -72,7 +70,7 @@
        ===================================================================== -->
   <div id="gate" class="gate-backdrop hidden">
     <div class="gate-card">
-      <span class="crest">H</span>
+      <span class="crest">D</span>
       <h2>Family Area</h2>
       <p>Enter the family password to view private information.</p>
       <form id="gateForm" class="gate-form" autocomplete="off">
@@ -94,8 +92,9 @@
   <div id="app" class="app">
     <header class="topbar">
       <div class="wrap">
+        <button class="icon-btn menu-btn" id="menuBtn" aria-label="Open menu" title="Menu">☰</button>
         <div class="brand">
-          <span class="crest"><span class="js-crest-letter">H</span></span>
+          <span class="crest"><span class="js-crest-letter">D</span></span>
           <span class="brand-name js-family-name">Our Family</span>
         </div>
         <nav class="nav" id="nav"></nav>
@@ -105,7 +104,6 @@
             <input id="searchInput" type="search" placeholder="Search people…" aria-label="Search people" />
             <div id="searchResults" class="search-results hidden"></div>
           </div>
-          <button class="icon-btn btn-ghost" id="themeToggle" title="Toggle light / dark">◐</button>
           <button class="icon-btn btn-ghost" id="lockBtn" title="Lock &amp; sign out">🔒</button>
         </div>
       </div>
@@ -115,6 +113,19 @@
       <div id="view" class="view"></div>
     </div>
   </div>
+
+  <!-- Mobile navigation drawer -->
+  <div id="drawerBackdrop" class="drawer-backdrop"></div>
+  <aside id="drawer" class="drawer">
+    <div class="drawer-head">
+      <span class="crest"><span class="js-crest-letter">D</span></span>
+      <span class="brand js-family-name">Our Family</span>
+    </div>
+    <nav id="drawerNav"></nav>
+    <div class="drawer-foot">
+      <button class="btn btn-sm" id="drawerLock" style="width:100%">🔒 Lock &amp; sign out</button>
+    </div>
+  </aside>
 
   <!-- Slide-in person panel + lightbox live at the top level -->
   <aside id="personPanel" class="person-panel"></aside>
