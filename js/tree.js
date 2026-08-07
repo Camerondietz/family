@@ -1,15 +1,20 @@
 /*
- * tree.js — Descendant family-tree layout with pan / zoom / pinch.
+ * tree.js — Hourglass family-tree layout with pan / zoom / pinch.
  *
  * FamilyTree.render(stageEl, data, { onSelect, focusId, getAvatar })
- *   - Lays people out generation by generation (a tidy descendant chart).
- *   - Couples are drawn side by side; children hang beneath the couple.
- *   - Every person is drawn once. Marriages between two people who each have
- *     parents in the data are shown by placing one on the bloodline and their
- *     partner beside them.
  *
- * The layout is intentionally forgiving: missing parents, single parents,
- * remarriages and disconnected branches all render without crashing.
+ * The chart is centered on a FOCUS couple:
+ *   - ANCESTORS fan upward. Each person is centered above their two parents,
+ *     so both the paternal and maternal lines stay balanced (no drift to one
+ *     side). This is a classic pedigree fan.
+ *   - DESCENDANTS fan downward as a tidy descendant chart.
+ *   - SIBLINGS of the focus (and their spouses) sit alongside on the focus row.
+ *
+ * Click any person's "View in tree" to re-center the whole chart on them
+ * (the app routes to #/tree/<id>, which becomes the focusId here).
+ *
+ * The layout is forgiving: missing parents, single parents, and people with
+ * only ancestors or only descendants all render without crashing.
  */
 (function () {
   "use strict";
@@ -18,9 +23,8 @@
   const CARD_W = 150;
   const CARD_H = 150;
   const SPOUSE_GAP = 26;   // gap between two people in a couple
-  const COUPLE_GAP = 44;   // gap between adjacent couples/leaves
-  const FAMILY_GAP = 90;   // extra gap between separate founder families
-  const ROW_H = 235;       // vertical distance between generations
+  const COUPLE_GAP = 46;   // gap between adjacent couples/leaves
+  const ROW_H = 232;       // vertical distance between generations
 
   function buildIndex(people) {
     const byId = new Map();
@@ -36,109 +40,144 @@
     return { byId, childrenOf };
   }
 
-  const parentsInData = (p, byId) =>
-    (p.parents || []).filter((id) => byId.has(id));
-
-  const spouseIds = (p, byId) =>
-    (p.spouses || []).map((s) => s.id).filter((id) => byId.has(id));
-
-  function layoutTree(data) {
+  // ---------------------------------------------------------------------
+  // Layout
+  // ---------------------------------------------------------------------
+  function layoutTree(data, focusId) {
     const people = data.people || [];
     const { byId, childrenOf } = buildIndex(people);
-    const pos = new Map();        // id -> { x, y }
-    const couples = [];           // { memberIds, childAnchorIds }
-    const placed = new Set();
-    let nextX = 0;
+    const pos = new Map();
 
-    function pickSpouse(anchorId) {
-      const sIds = spouseIds(byId.get(anchorId), byId);
-      for (const sid of sIds) if (!placed.has(sid)) return sid;
-      return null;
+    const spouseIdsOf = (id) =>
+      (byId.get(id)?.spouses || []).map((s) => s.id).filter((x) => byId.has(x));
+    const primarySpouse = (id) => spouseIdsOf(id)[0] || null;
+    const parentsOf = (id) => (byId.get(id)?.parents || []).filter((x) => byId.has(x));
+
+    // Choose a focus person: the one with the most ancestors + descendants,
+    // so the default view shows as much of the family as possible.
+    function reachCount(id, dir, seen) {
+      seen = seen || new Set();
+      let n = 0;
+      const next = dir === "up" ? parentsOf(id) : (childrenOf.get(id) || []);
+      next.forEach((x) => { if (!seen.has(x)) { seen.add(x); n += 1 + reachCount(x, dir, seen); } });
+      return n;
     }
-
-    // Lay out one couple (or single) and everything beneath it.
-    // Returns { anchorId, ids:[all ids in this subtree], center }.
-    function layout(anchorId, depth) {
-      if (placed.has(anchorId)) return null;
-      placed.add(anchorId);
-
-      const spouse = pickSpouse(anchorId);
-      const members = spouse ? [anchorId, spouse] : [anchorId];
-      if (spouse) placed.add(spouse);
-
-      // Children of either member, de-duplicated, not already placed.
-      const kidSet = new Set();
-      members.forEach((m) =>
-        (childrenOf.get(m) || []).forEach((k) => kidSet.add(k))
-      );
-      const kids = [...kidSet].filter((k) => !placed.has(k));
-
-      const subtreeStart = nextX;
-      const childInfos = [];
-      kids.forEach((k) => {
-        const ci = layout(k, depth + 1);
-        if (ci) childInfos.push(ci);
+    let focus = focusId && byId.has(focusId) ? focusId : null;
+    if (!focus) {
+      let best = -1;
+      people.forEach((p) => {
+        const score = reachCount(p.id, "up") + reachCount(p.id, "down");
+        if (score > best) { best = score; focus = p.id; }
       });
+      focus = focus || (people[0] && people[0].id);
+    }
+    if (!focus) return { pos, byId };
 
-      const coupleW = members.length * CARD_W + (members.length - 1) * SPOUSE_GAP;
+    const fSpouse = primarySpouse(focus);
+    const focusMembers = fSpouse ? [focus, fSpouse] : [focus];
+    const isFocusMember = (id) => focusMembers.includes(id);
+
+    // ---- Ancestors: fan upward from each focus member ----
+    const av = new Set();
+    let ax = 0;
+    function ancestors(id, depth) {
+      if (av.has(id)) return pos.get(id).x + CARD_W / 2;
+      av.add(id);
+      const par = parentsOf(id).filter((p) => !av.has(p));
+      const y = -depth * ROW_H;
+      let x;
+      if (par.length === 0) {
+        x = ax; ax += CARD_W + COUPLE_GAP;
+      } else {
+        const cs = par.map((p) => ancestors(p, depth + 1));
+        x = (Math.min(...cs) + Math.max(...cs)) / 2 - CARD_W / 2;
+      }
+      pos.set(id, { x, y });
+      return x + CARD_W / 2;
+    }
+    focusMembers.forEach((m) => ancestors(m, 0));
+    const coupleMid =
+      focusMembers.reduce((s, m) => s + pos.get(m).x + CARD_W / 2, 0) / focusMembers.length;
+
+    // ---- Descendants: tidy chart downward from the focus couple ----
+    const placedD = new Set(focusMembers);
+    let dx = 0;
+    function childrenOfCouple(members) {
+      const set = new Set();
+      members.forEach((m) => (childrenOf.get(m) || []).forEach((k) => set.add(k)));
+      return [...set];
+    }
+    function desc(id, depth) {
+      if (placedD.has(id)) return null;
+      placedD.add(id);
+      const sp = spouseIdsOf(id).find((s) => !placedD.has(s) && !isFocusMember(s));
+      const members = sp ? [id, sp] : [id];
+      if (sp) placedD.add(sp);
+      const kids = childrenOfCouple(members).filter((k) => !placedD.has(k) && !isFocusMember(k));
+      const subStart = dx;
+      const infos = [];
+      kids.forEach((k) => { const r = desc(k, depth + 1); if (r) infos.push(r); });
+
+      const w = members.length * CARD_W + (members.length - 1) * SPOUSE_GAP;
       const y = depth * ROW_H;
       const ids = [...members];
-      childInfos.forEach((ci) => ci.ids.forEach((id) => ids.push(id)));
+      infos.forEach((i) => i.ids.forEach((x) => ids.push(x)));
 
-      let coupleLeft;
-      if (childInfos.length === 0) {
-        coupleLeft = nextX;
-        nextX = coupleLeft + coupleW + COUPLE_GAP;
+      let left;
+      if (!infos.length) {
+        left = dx; dx = left + w + COUPLE_GAP;
       } else {
-        const center =
-          (childInfos[0].center + childInfos[childInfos.length - 1].center) / 2;
-        let desiredLeft = center - coupleW / 2;
-        if (desiredLeft < subtreeStart) {
-          // Couple is wider than its children span: shift the whole subtree
-          // right so the parents still sit centered above the children.
-          const shift = subtreeStart - desiredLeft;
-          childInfos.forEach((ci) => {
-            ci.ids.forEach((id) => (pos.get(id).x += shift));
-            ci.center += shift;
-          });
-          nextX += shift;
-          desiredLeft = subtreeStart;
+        const c = (infos[0].center + infos[infos.length - 1].center) / 2;
+        left = c - w / 2;
+        if (left < subStart) {
+          const shift = subStart - left;
+          infos.forEach((i) => { i.ids.forEach((x) => (pos.get(x).x += shift)); i.center += shift; });
+          dx += shift; left = subStart;
         }
-        coupleLeft = desiredLeft;
-        nextX = Math.max(nextX, coupleLeft + coupleW + COUPLE_GAP);
+        dx = Math.max(dx, left + w + COUPLE_GAP);
       }
-
-      members.forEach((mid, i) =>
-        pos.set(mid, { x: coupleLeft + i * (CARD_W + SPOUSE_GAP), y })
-      );
-      couples.push({ memberIds: members, childAnchorIds: childInfos.map((ci) => ci.anchorId) });
-
-      return { anchorId, ids, center: coupleLeft + coupleW / 2 };
+      members.forEach((m, i) => pos.set(m, { x: left + i * (CARD_W + SPOUSE_GAP), y }));
+      return { center: left + w / 2, ids };
+    }
+    const topKids = childrenOfCouple(focusMembers).filter((k) => !isFocusMember(k));
+    const kidInfos = [];
+    topKids.forEach((k) => { const r = desc(k, 1); if (r) kidInfos.push(r); });
+    if (kidInfos.length) {
+      const blockCenter = (kidInfos[0].center + kidInfos[kidInfos.length - 1].center) / 2;
+      const shift = coupleMid - blockCenter;
+      kidInfos.forEach((i) => i.ids.forEach((x) => (pos.get(x).x += shift)));
     }
 
-    // Start from true founders: people with no parents in the data, and who
-    // aren't simply married into a bloodline that IS in the data.
-    const roots = people.filter((p) => {
-      if (parentsInData(p, byId).length > 0) return false;
-      const married = spouseIds(p, byId);
-      // founder if single, or at least one spouse is also a root (no parents)
-      if (married.length === 0) return true;
-      return married.some((sid) => parentsInData(byId.get(sid), byId).length === 0);
-    });
+    // ---- Siblings of the focus (+ their spouses), on the focus row ----
+    // Placed just outside the focus couple; keeps close family visible without
+    // pulling whole collateral branches in. Re-center on someone to explore
+    // their line in full.
+    function siblingsOf(id) {
+      const set = new Set();
+      parentsOf(id).forEach((p) => (childrenOf.get(p) || []).forEach((c) => { if (c !== id) set.add(c); }));
+      return [...set];
+    }
+    const sibPlaced = new Set([...placedD, ...av]);
+    let leftEdge = Math.min(...focusMembers.map((m) => pos.get(m).x));
+    let rightEdge = Math.max(...focusMembers.map((m) => pos.get(m).x + CARD_W));
+    function placeSibling(sib, side) {
+      if (sibPlaced.has(sib)) return;
+      sibPlaced.add(sib);
+      const sp = spouseIdsOf(sib).find((s) => !sibPlaced.has(s));
+      const members = sp ? [sib, sp] : [sib];
+      if (sp) sibPlaced.add(sp);
+      const w = members.length * CARD_W + (members.length - 1) * SPOUSE_GAP;
+      let left;
+      if (side === "left") { left = leftEdge - COUPLE_GAP - w; leftEdge = left; }
+      else { left = rightEdge + COUPLE_GAP; rightEdge = left + w; }
+      members.forEach((m, i) => pos.set(m, { x: left + i * (CARD_W + SPOUSE_GAP), y: 0 }));
+    }
+    // member0's siblings to the left, last member's siblings to the right
+    siblingsOf(focusMembers[0]).forEach((s) => placeSibling(s, "left"));
+    if (focusMembers.length > 1)
+      siblingsOf(focusMembers[focusMembers.length - 1]).forEach((s) => placeSibling(s, "right"));
 
-    roots.forEach((r) => {
-      if (placed.has(r.id)) return;
-      if (nextX > 0) nextX += FAMILY_GAP;
-      layout(r.id, 0);
-    });
-    // Safety net: place anyone left (cycles, orphaned records).
-    people.forEach((p) => {
-      if (placed.has(p.id)) return;
-      if (nextX > 0) nextX += FAMILY_GAP;
-      layout(p.id, 0);
-    });
-
-    return { pos, couples, byId };
+    return { pos, byId, focus };
   }
 
   // ---------------------------------------------------------------------
@@ -156,23 +195,27 @@
     opts = opts || {};
     const onSelect = opts.onSelect || function () {};
     const getAvatar = opts.getAvatar || (() => "");
-    const { pos, couples, byId } = layoutTree(data);
+    const { pos, byId, focus } = layoutTree(data, opts.focusId);
+    const focusId = opts.focusId && byId.has(opts.focusId) ? opts.focusId : focus;
 
     stage.innerHTML = "";
     const canvas = document.createElement("div");
     canvas.className = "tree-canvas";
     stage.appendChild(canvas);
 
-    // Content bounds
-    let maxX = 0, maxY = 0;
+    // Normalize so the top-left of the content is at (PAD, PAD) — the fan puts
+    // ancestors at negative y and left-siblings at negative x.
+    const PAD = 70;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     pos.forEach((p) => {
-      maxX = Math.max(maxX, p.x + CARD_W);
-      maxY = Math.max(maxY, p.y + CARD_H);
+      minX = Math.min(minX, p.x); minY = Math.min(minY, p.y);
+      maxX = Math.max(maxX, p.x + CARD_W); maxY = Math.max(maxY, p.y + CARD_H);
     });
-    const PAD = 60;
-    const contentW = maxX + PAD, contentH = maxY + PAD;
+    if (!isFinite(minX)) { minX = minY = 0; maxX = maxY = 100; }
+    pos.forEach((p) => { p.x += PAD - minX; p.y += PAD - minY; });
+    const contentW = (maxX - minX) + PAD * 2;
+    const contentH = (maxY - minY) + PAD * 2;
 
-    // SVG links (in the same transformed coordinate space)
     const NS = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(NS, "svg");
     svg.setAttribute("class", "tree-links");
@@ -182,33 +225,42 @@
 
     const center = (id) => ({ x: pos.get(id).x + CARD_W / 2, y: pos.get(id).y + CARD_H / 2 });
 
-    couples.forEach((c) => {
-      // spouse link
-      if (c.memberIds.length === 2) {
-        const a = center(c.memberIds[0]), b = center(c.memberIds[1]);
+    // Marriage links (each placed couple once)
+    const drawnPair = new Set();
+    pos.forEach((_, id) => {
+      (byId.get(id).spouses || []).forEach((s) => {
+        if (!pos.has(s.id)) return;
+        const key = [id, s.id].sort().join("|");
+        if (drawnPair.has(key)) return;
+        drawnPair.add(key);
+        const a = center(id), b = center(s.id);
         const path = document.createElementNS(NS, "path");
         path.setAttribute("d", `M ${a.x} ${a.y} L ${b.x} ${b.y}`);
         path.setAttribute("class", "spouse");
         svg.appendChild(path);
-      }
-      // parent -> children connectors (orthogonal bus)
-      if (c.childAnchorIds.length) {
-        const mids = c.memberIds.map((id) => center(id));
-        const px = mids.reduce((s, m) => s + m.x, 0) / mids.length;
-        const parentBottom = pos.get(c.memberIds[0]).y + CARD_H;
-        const busY = parentBottom + (ROW_H - CARD_H) / 2;
-        const childXs = c.childAnchorIds.map((id) => pos.get(id).x + CARD_W / 2);
-        const minCx = Math.min(px, ...childXs);
-        const maxCx = Math.max(px, ...childXs);
-        // drop from couple + horizontal bus
-        addPath(svg, NS, `M ${px} ${parentBottom} L ${px} ${busY}`);
-        addPath(svg, NS, `M ${minCx} ${busY} L ${maxCx} ${busY}`);
-        c.childAnchorIds.forEach((id) => {
-          const cx = pos.get(id).x + CARD_W / 2;
-          const cy = pos.get(id).y;
-          addPath(svg, NS, `M ${cx} ${busY} L ${cx} ${cy}`);
-        });
-      }
+      });
+    });
+
+    // Parent -> child links, grouped by the child's set of placed parents.
+    const linkGroups = new Map();
+    pos.forEach((_, id) => {
+      const pp = (byId.get(id).parents || []).filter((x) => pos.has(x));
+      if (!pp.length) return;
+      const key = pp.slice().sort().join("|");
+      if (!linkGroups.has(key)) linkGroups.set(key, { parents: pp, kids: [] });
+      linkGroups.get(key).kids.push(id);
+    });
+    linkGroups.forEach((g) => {
+      const pcs = g.parents.map((id) => center(id));
+      const px = pcs.reduce((s, c) => s + c.x, 0) / pcs.length;
+      const parentBottom = Math.max(...g.parents.map((id) => pos.get(id).y)) + CARD_H;
+      const kidTop = Math.min(...g.kids.map((id) => pos.get(id).y));
+      const busY = parentBottom + Math.max(24, (kidTop - parentBottom) / 2);
+      const kidXs = g.kids.map((id) => pos.get(id).x + CARD_W / 2);
+      addPath(svg, NS, `M ${px} ${parentBottom} L ${px} ${busY}`);
+      addPath(svg, NS, `M ${Math.min(px, ...kidXs)} ${busY} L ${Math.max(px, ...kidXs)} ${busY}`);
+      g.kids.forEach((id) =>
+        addPath(svg, NS, `M ${pos.get(id).x + CARD_W / 2} ${busY} L ${pos.get(id).x + CARD_W / 2} ${pos.get(id).y}`));
     });
 
     // Nodes
@@ -216,7 +268,7 @@
     pos.forEach((p, id) => {
       const person = byId.get(id);
       const node = document.createElement("div");
-      node.className = "node" + (person.living === false ? " deceased" : "");
+      node.className = "node" + (person.living === false ? " deceased" : "") + (id === focusId ? " focus" : "");
       node.style.left = p.x + "px";
       node.style.top = p.y + "px";
       node.dataset.id = id;
@@ -225,7 +277,7 @@
         <div class="n-name">${escapeHtml(displayName(person))}</div>
         <div class="n-dates">${person.living === false ? '<span class="n-deceased-mark">†</span> ' : ""}${escapeHtml(fmtYears(person))}</div>`;
       node.addEventListener("click", (e) => {
-        if (view.moved) return; // was a drag, not a click
+        if (view.moved) return;
         e.stopPropagation();
         if (selectedEl) selectedEl.classList.remove("selected");
         node.classList.add("selected");
@@ -245,31 +297,24 @@
       const s = Math.min(r.width / contentW, r.height / contentH, 1) * 0.94;
       view.scale = s || 1;
       view.tx = (r.width - contentW * view.scale) / 2;
-      view.ty = Math.max(20, (r.height - contentH * view.scale) / 2);
+      view.ty = Math.max(16, (r.height - contentH * view.scale) / 2);
       apply();
     }
-
     function zoomAt(cx, cy, factor) {
       const r = stage.getBoundingClientRect();
       const x = cx - r.left, y = cy - r.top;
-      const newScale = clamp(view.scale * factor, 0.2, 2.6);
+      const newScale = clamp(view.scale * factor, 0.15, 2.6);
       const k = newScale / view.scale;
       view.tx = x - (x - view.tx) * k;
       view.ty = y - (y - view.ty) * k;
       view.scale = newScale;
       apply();
     }
-
     stage.addEventListener("wheel", (e) => {
       e.preventDefault();
       zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.12 : 0.89);
     }, { passive: false });
 
-    // Pointer drag + pinch.
-    // Important: we do NOT capture the pointer on pointerdown, otherwise the
-    // browser dispatches the follow-up "click" to the stage instead of the
-    // node card, which would break selection on desktop. We only capture once
-    // a real drag (movement past a threshold) begins.
     const pointers = new Map();
     let startTx, startTy, startDist, startScale;
     stage.addEventListener("pointerdown", (e) => {
@@ -295,7 +340,7 @@
       if (pointers.size >= 2) {
         const pts = [...pointers.values()];
         view.moved = true;
-        view.scale = clamp(startScale * (dist(pts[0], pts[1]) / startDist), 0.2, 2.6);
+        view.scale = clamp(startScale * (dist(pts[0], pts[1]) / startDist), 0.15, 2.6);
         apply();
         return;
       }
@@ -336,20 +381,21 @@
     legend.className = "tree-legend";
     legend.innerHTML = `
       <span><i class="swatch" style="background:var(--line-strong)"></i> parent–child</span>
-      <span><i class="swatch" style="background:var(--gold)"></i> marriage</span>`;
+      <span><i class="swatch" style="background:var(--gold)"></i> marriage</span>
+      <span>↑ ancestors · ↓ descendants</span>`;
     stage.appendChild(legend);
 
-    // Focus a specific person (center on them) or fit.
     requestAnimationFrame(() => {
-      if (opts.focusId && pos.has(opts.focusId)) {
+      if (focusId && pos.has(focusId)) {
         fit();
-        const p = pos.get(opts.focusId);
+        const p = pos.get(focusId);
         const r = stage.getBoundingClientRect();
+        // keep the focus person comfortably in view (upper-middle) after fit
         view.tx = r.width / 2 - (p.x + CARD_W / 2) * view.scale;
-        view.ty = r.height / 2 - (p.y + CARD_H / 2) * view.scale;
+        view.ty = r.height * 0.62 - (p.y + CARD_H / 2) * view.scale;
         apply();
-        const el = canvas.querySelector(`.node[data-id="${cssEsc(opts.focusId)}"]`);
-        if (el) { el.classList.add("selected"); selectedEl = el; onSelect(byId.get(opts.focusId)); }
+        const el = canvas.querySelector(`.node[data-id="${cssEsc(focusId)}"]`);
+        if (el) { el.classList.add("selected"); selectedEl = el; }
       } else {
         fit();
       }
@@ -365,7 +411,6 @@
     svg.appendChild(p);
   }
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-  const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const cssEsc = (s) => (window.CSS && CSS.escape ? CSS.escape(s) : s);
 

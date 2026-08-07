@@ -232,6 +232,9 @@ hr.rule-gold { border: none; height: 1px; background: linear-gradient(90deg, tra
 .node::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: linear-gradient(90deg, transparent, var(--gold-line), transparent); border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
 .node:hover { box-shadow: var(--shadow-md); border-color: var(--gold-line); transform: translateY(-2px); }
 .node.selected { border-color: var(--navy); box-shadow: 0 0 0 2px var(--gold-soft), var(--shadow-md); }
+.node.focus { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold-soft), var(--shadow-md); }
+.node.focus::after { content: "★ centered"; position: absolute; top: -10px; left: 50%; transform: translateX(-50%);
+  background: var(--gold); color: #23324f; font-size: .6rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
 .node.deceased .avatar { filter: grayscale(.25); }
 .node .avatar { width: 62px; height: 62px; margin: 0 auto 8px; font-size: 1.2rem; }
 .node .n-name { font-family: var(--serif); font-size: 1.02rem; font-weight: 600; line-height: 1.15; color: var(--ink); }

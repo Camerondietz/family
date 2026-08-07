@@ -225,7 +225,9 @@
   // VIEW: TREE
   // =======================================================================
   function viewTree(mount, focusId) {
-    mount.innerHTML = headHtml("Family Tree", "Drag to pan · scroll or pinch to zoom · tap a person for details") +
+    mount.innerHTML = headHtml("Family Tree",
+      "Ancestors above · descendants below · drag to pan, scroll or pinch to zoom · tap a person, then “Center tree” to re-center on them",
+      DATA.meta?.familyName || "") +
       `<div class="tree-stage" id="treeStage"></div>`;
     const stage = $("#treeStage");
     FamilyTree.render(stage, DATA, {
@@ -259,7 +261,10 @@
           ${spouses.length ? `<dt>${spouses.length > 1 ? "Spouses" : "Spouse"}</dt><dd>${spouses.map((s) => linkName(s.person)).join(", ")}</dd>` : ""}
           ${kids.length ? `<dt>Children</dt><dd>${kids.map(linkName).join(", ")}</dd>` : ""}
         </dl>
-        <a class="btn btn-primary" style="margin-top:18px;width:100%;justify-content:center" href="#/person/${encodeURIComponent(p.id)}">View full profile →</a>
+        <div style="display:flex;gap:8px;margin-top:18px">
+          <a class="btn btn-primary" style="flex:1;justify-content:center" href="#/person/${encodeURIComponent(p.id)}">Full profile</a>
+          <a class="btn btn-outline" style="flex:1;justify-content:center" href="#/tree/${encodeURIComponent(p.id)}">◎ Center tree</a>
+        </div>
       </div>`;
     panel.classList.add("open");
     panel.querySelector(".pp-close").onclick = closePanel;
